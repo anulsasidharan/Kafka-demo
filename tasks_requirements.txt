@@ -1,0 +1,24 @@
+Kafka Architecture Explained from Beginner to Advanced
+
+What to Cover
+Producer
+Consumer
+Broker
+Topic
+Partition
+Replication
+Consumer Group
+Practical
+
+Install Kafka
+
+Create:
+
+Producer
+Consumer
+Real Examples
+Uber
+Netflix
+Amazon
+Deliverables
+Kafka cluster architecture

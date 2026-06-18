@@ -1,0 +1,948 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=1280">
+<title>Kafka KRaft Architecture — Interactive Guide</title>
+<style>
+:root {
+  --kafka-orange: #E8550A;
+  --kafka-dark: #1A1A2E;
+  --kafka-blue: #1B6CA8;
+  --kraft-teal: #0E8C72;
+  --kraft-teal-light: rgba(14,140,114,.12);
+  --kraft-teal-mid: rgba(14,140,114,.25);
+  --color-text-primary: #1a1a18;
+  --color-text-secondary: #55544f;
+  --color-text-tertiary: #888780;
+  --color-border-tertiary: #e5e4df;
+  --color-border-secondary: #d4d3cc;
+  --color-background-primary: #ffffff;
+  --color-background-secondary: #f5f4f0;
+  --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Code", "Consolas", monospace;
+  --border-radius-md: 10px;
+  --border-radius-lg: 14px;
+  --slide-max: 1180px;
+  --font-base: clamp(1.05rem, 1.6vw, 1.3rem);
+  --font-sub: clamp(1.1rem, 1.7vw, 1.35rem);
+  --font-title: clamp(1.5rem, 2.8vw, 2rem);
+  --font-section: clamp(1.25rem, 2vw, 1.55rem);
+  --font-small: clamp(0.95rem, 1.3vw, 1.1rem);
+  --font-label: clamp(0.9rem, 1.2vw, 1rem);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 18px; scroll-behavior: smooth; }
+body {
+  font-family: var(--font-sans);
+  background: linear-gradient(160deg, #f5faf8 0%, #eaf3f0 100%);
+  color: var(--color-text-primary);
+  min-height: 100vh;
+  line-height: 1.55;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0;
+}
+
+.deck {
+  max-width: var(--slide-max);
+  margin: 0 auto;
+  padding: clamp(20px, 3vw, 36px) clamp(24px, 4vw, 48px) 48px;
+}
+
+/* Header */
+.page-header {
+  display: flex; align-items: center; gap: 16px;
+  margin-bottom: clamp(20px, 3vw, 28px);
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--color-border-tertiary);
+}
+.page-logo {
+  width: 52px; height: 52px;
+  background: var(--kraft-teal);
+  border-radius: 12px;
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.page-title { font-size: var(--font-title); font-weight: 700; color: var(--color-text-primary); letter-spacing: -0.02em; }
+.page-subtitle { font-size: var(--font-sub); color: var(--color-text-secondary); margin-top: 4px; }
+
+/* Variant badge in header */
+.variant-badge {
+  margin-left: auto;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 8px 16px; border-radius: 20px;
+  font-size: var(--font-small); font-weight: 700;
+  background: var(--kraft-teal-light);
+  color: var(--kraft-teal);
+  border: 1px solid var(--kraft-teal-mid);
+}
+
+/* Comparison banner */
+.compare-banner {
+  display: flex; align-items: center; gap: 0;
+  margin-bottom: clamp(16px, 2vw, 22px);
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-md);
+  overflow: hidden;
+}
+.compare-side {
+  flex: 1; padding: 12px 18px;
+  font-size: var(--font-small); font-weight: 600;
+}
+.compare-side.old { background: rgba(232,85,10,.06); color: #7a2d04; text-decoration: line-through; opacity: .65; }
+.compare-side.new { background: var(--kraft-teal-light); color: #085a49; }
+.compare-divider { width: 1px; background: var(--color-border-secondary); align-self: stretch; }
+.compare-arrow { padding: 0 14px; font-size: 1.2rem; color: var(--kraft-teal); background: #fff; display: flex; align-items: center; }
+
+/* Tabs */
+.tab-bar {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  margin-bottom: clamp(20px, 3vw, 28px);
+  border-bottom: 1px solid var(--color-border-tertiary);
+  padding-bottom: 0;
+}
+.tab {
+  padding: 12px 20px;
+  font-size: clamp(0.95rem, 1.4vw, 1.1rem);
+  font-weight: 600; cursor: pointer; border: none;
+  background: transparent; color: var(--color-text-secondary);
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px; transition: all .15s; border-radius: 0;
+}
+.tab:hover { color: var(--color-text-primary); background: var(--color-background-secondary); }
+.tab.active { color: var(--color-text-primary); border-bottom-color: var(--kraft-teal); }
+
+.screen { display: none; animation: fadeIn .25s ease; }
+.screen.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.hero-label {
+  font-size: var(--font-label); font-weight: 600;
+  letter-spacing: .06em; text-transform: uppercase;
+  color: var(--color-text-secondary); margin-bottom: 8px;
+}
+
+.badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 14px; border-radius: 20px;
+  font-size: var(--font-small); font-weight: 600;
+}
+.badge-orange { background: rgba(232,85,10,.12); color: #C84A05; }
+.badge-blue { background: rgba(27,108,168,.12); color: #155a8a; }
+.badge-green { background: rgba(22,130,82,.12); color: #0f6142; }
+.badge-teal { background: var(--kraft-teal-light); color: #085a49; }
+.badge-purple { background: rgba(110,86,207,.12); color: #5040a0; }
+.badge-gray { background: var(--color-background-secondary); color: var(--color-text-secondary); border: 1px solid var(--color-border-tertiary); }
+.badge-red { background: rgba(200,40,40,.1); color: #8a1515; }
+
+.card {
+  background: var(--color-background-primary);
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: var(--border-radius-lg);
+  padding: clamp(18px, 2.5vw, 24px) clamp(20px, 2.5vw, 28px);
+  box-shadow: 0 2px 10px rgba(0,0,0,.04);
+}
+.card-sm {
+  background: var(--color-background-secondary);
+  border-radius: var(--border-radius-md);
+  padding: clamp(14px, 2vw, 18px) clamp(16px, 2vw, 20px);
+}
+.card-highlight {
+  background: var(--kraft-teal-light);
+  border: 1px solid var(--kraft-teal-mid);
+  border-radius: var(--border-radius-md);
+  padding: clamp(14px, 2vw, 18px) clamp(16px, 2vw, 20px);
+}
+
+h2 { font-size: var(--font-title); font-weight: 700; color: var(--color-text-primary); margin-bottom: 6px; }
+h3 { font-size: var(--font-section); font-weight: 700; color: var(--color-text-primary); margin-bottom: 10px; }
+p, .card p, .card-sm p { font-size: var(--font-base); color: var(--color-text-secondary); line-height: 1.6; }
+.lead { font-size: var(--font-sub); margin-bottom: 20px; }
+
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 2vw, 20px); }
+.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: clamp(12px, 2vw, 18px); }
+.grid4 { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: clamp(10px, 1.5vw, 14px); }
+.flex-row { display: flex; align-items: center; gap: 14px; }
+.spacer { height: 18px; }
+
+.code {
+  font-family: var(--font-mono);
+  font-size: clamp(0.9rem, 1.25vw, 1.05rem);
+  background: var(--color-background-secondary);
+  border: 1px solid var(--color-border-tertiary);
+  border-radius: 8px; padding: 14px 16px;
+  line-height: 1.65; color: var(--color-text-primary);
+  white-space: pre; overflow-x: auto;
+}
+.code-scroll { max-height: min(38vh, 320px); overflow-y: auto; }
+
+/* KRaft-specific comment highlights in code */
+.code .comment { color: var(--kraft-teal); font-style: italic; }
+
+.step-num {
+  width: 32px; height: 32px; border-radius: 50%;
+  background: var(--kraft-teal-light); color: var(--kraft-teal);
+  font-size: var(--font-small); font-weight: 700;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.flow-arrow { font-size: 1.5rem; color: var(--color-text-secondary); flex-shrink: 0; }
+
+.diagram-box {
+  max-width: 880px; margin: 0 auto 16px; overflow: hidden;
+}
+.diagram-box svg {
+  display: block; width: 100%; height: auto;
+  max-height: min(48vh, 420px);
+}
+
+.partition-box { border: 2px solid var(--color-border-secondary); border-radius: 10px; overflow: hidden; margin-bottom: 8px; }
+.partition-header { padding: 10px 14px; font-size: var(--font-label); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.partition-row { display: flex; }
+.partition-cell {
+  flex: 1; padding: 10px 8px;
+  font-size: var(--font-small); text-align: center;
+  border-right: 1px solid var(--color-border-tertiary);
+  border-top: 1px solid var(--color-border-tertiary);
+}
+.partition-cell:last-child { border-right: none; }
+.partition-cell .offset { font-size: var(--font-label); color: var(--color-text-secondary); display: block; margin-bottom: 4px; }
+.partition-cell .msg { font-size: var(--font-base); font-weight: 600; }
+
+.timeline-step { display: flex; gap: 16px; align-items: flex-start; margin-bottom: 16px; }
+.tl-line { width: 2px; background: var(--color-border-secondary); height: 28px; margin-left: 15px; margin-top: 4px; }
+.step-title { font-size: var(--font-base); font-weight: 600; color: var(--color-text-primary); }
+
+.card-label { font-size: var(--font-base); font-weight: 600; color: var(--color-text-primary); margin-bottom: 6px; }
+
+.broker-box { border: 2px solid var(--color-border-secondary); border-radius: 12px; padding: clamp(14px, 2vw, 18px); min-height: 100px; position: relative; }
+.broker-box.controller-node { border-color: var(--kraft-teal); background: var(--kraft-teal-light); }
+.broker-title { font-size: var(--font-label); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--color-text-secondary); margin-bottom: 10px; }
+.leader-badge { font-size: var(--font-label); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(232,85,10,.12); color: #C84A05; margin-left: 6px; }
+.follower-badge { font-size: var(--font-label); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(27,108,168,.12); color: #155a8a; margin-left: 6px; }
+.active-controller-badge { font-size: var(--font-label); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--kraft-teal-light); color: #085a49; margin-left: 6px; }
+.standby-badge { font-size: var(--font-label); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: rgba(0,0,0,.06); color: var(--color-text-secondary); margin-left: 6px; }
+
+.animated-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.pulse-dot { width: 10px; height: 10px; border-radius: 50%; animation: pulseDot 1.4s ease-in-out infinite; }
+@keyframes pulseDot { 0%,100%{transform:scale(1);opacity:.7} 50%{transform:scale(1.4);opacity:1} }
+.broker-desc { font-size: var(--font-small); color: var(--color-text-secondary); margin-top: 8px; }
+.broker-topic { font-size: var(--font-small); color: var(--color-text-secondary); margin-bottom: 8px; }
+.status-text { font-size: var(--font-small); font-weight: 600; }
+
+.assign-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.assign-cell { border-radius: 8px; padding: 12px 10px; text-align: center; }
+.assign-part { font-size: var(--font-label); color: var(--color-text-secondary); }
+.assign-consumer { font-size: var(--font-base); font-weight: 700; margin-top: 4px; }
+.assign-note { font-size: var(--font-small); color: var(--color-text-secondary); }
+.assign-panel { border: 2px solid var(--color-border-secondary); border-radius: 12px; padding: clamp(14px, 2vw, 18px); }
+
+.compare-table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+.compare-table th, .compare-table td {
+  padding: 10px 14px;
+  font-size: var(--font-small);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border-tertiary);
+}
+.compare-table th { font-weight: 700; color: var(--color-text-primary); background: var(--color-background-secondary); }
+.compare-table td.old-col { color: #7a2d04; }
+.compare-table td.new-col { color: #085a49; font-weight: 600; }
+.compare-table tr:last-child td { border-bottom: none; }
+
+.raft-term {
+  display: inline-block;
+  padding: 3px 10px; border-radius: 6px;
+  font-size: var(--font-label); font-weight: 700;
+  background: var(--kraft-teal-light); color: #085a49;
+}
+
+.flow-chip {
+  padding: 8px 14px; border-radius: 20px;
+  font-size: var(--font-small);
+  border: 1px solid var(--color-border-tertiary);
+  background: var(--color-background-secondary);
+  color: var(--color-text-secondary);
+}
+.flow-chip.active { background: var(--kraft-teal-light); border-color: var(--kraft-teal-mid); color: #085a49; }
+
+.company-logo {
+  width: 44px; height: 44px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 1.2rem; font-weight: 700; color: #fff; flex-shrink: 0;
+}
+.use-case-title { font-size: var(--font-section); font-weight: 700; color: var(--color-text-primary); }
+.use-case-stat { font-size: var(--font-small); color: var(--color-text-secondary); }
+.use-case-flow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+
+.compare-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; margin-top: 12px; }
+.compare-title { font-size: var(--font-base); font-weight: 600; color: var(--color-text-primary); margin-bottom: 4px; }
+
+/* Raft state machine mini-diagram */
+.raft-states { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.raft-state {
+  border: 2px solid var(--color-border-secondary);
+  border-radius: 12px; padding: 14px 20px; text-align: center; min-width: 110px;
+}
+.raft-state.leader { border-color: var(--kraft-teal); background: var(--kraft-teal-light); }
+.raft-state.candidate { border-color: #e8a00a; background: rgba(232,160,10,.08); }
+.raft-state.follower { border-color: var(--color-border-secondary); background: var(--color-background-secondary); }
+.raft-state-name { font-weight: 700; font-size: var(--font-base); color: var(--color-text-primary); }
+.raft-state-sub { font-size: var(--font-label); color: var(--color-text-secondary); margin-top: 4px; }
+.raft-arrow { font-size: 1.4rem; color: var(--color-text-tertiary); }
+
+@media (max-width: 900px) {
+  .grid2, .grid3, .grid4, .compare-grid { grid-template-columns: 1fr; }
+  .assign-grid { grid-template-columns: 1fr 1fr 1fr; }
+  .compare-banner { flex-direction: column; }
+  .raft-states { flex-direction: column; align-items: flex-start; }
+}
+</style>
+</head>
+<body>
+
+<div class="deck">
+  <h2 class="sr-only">Kafka KRaft Architecture Interactive Guide</h2>
+
+  <header class="page-header">
+    <div class="page-logo">
+      <!-- KRaft "K" icon — Raft log symbol -->
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="3" width="18" height="4" rx="1.5"/>
+        <rect x="3" y="10" width="18" height="4" rx="1.5"/>
+        <rect x="3" y="17" width="18" height="4" rx="1.5"/>
+        <line x1="8" y1="5" x2="8" y2="5"/>
+        <line x1="8" y1="12" x2="8" y2="12"/>
+        <line x1="8" y1="19" x2="8" y2="19"/>
+      </svg>
+    </div>
+    <div>
+      <div class="page-title">Kafka KRaft Architecture</div>
+      <div class="page-subtitle">ZooKeeper-free · Raft Consensus · Kafka 3.x / 4.x · Interactive Guide</div>
+    </div>
+    <span class="variant-badge">⚡ KRaft Mode</span>
+  </header>
+
+  <!-- ZK → KRaft comparison banner -->
+  <div class="compare-banner">
+    <div class="compare-side old">ZooKeeper (external process, separate cluster, 2181 port, ~100ms leader election)</div>
+    <div class="compare-arrow">→</div>
+    <div class="compare-side new">KRaft (built-in Raft consensus, metadata stored in Kafka log, &lt;20ms election, no external dependency)</div>
+  </div>
+
+  <div class="tab-bar" id="tabBar">
+    <button class="tab active" onclick="switchTab('why')">Why KRaft?</button>
+    <button class="tab" onclick="switchTab('cluster')">Cluster Architecture</button>
+    <button class="tab" onclick="switchTab('raft')">Raft Consensus</button>
+    <button class="tab" onclick="switchTab('replication')">Replication</button>
+    <button class="tab" onclick="switchTab('consumers')">Consumer Groups</button>
+    <button class="tab" onclick="switchTab('install')">Install & Config</button>
+    <button class="tab" onclick="switchTab('migration')">ZK → KRaft Migration</button>
+  </div>
+
+  <!-- WHY KRAFT -->
+  <div class="screen active" id="screen-why">
+    <h3>Why KRaft? The Problems with ZooKeeper</h3>
+    <p class="lead">KRaft (Kafka + Raft) replaces ZooKeeper entirely. Introduced as production-ready in Kafka 3.3 and mandatory from Kafka 4.0. The metadata is now stored inside Kafka's own replicated log — no separate system to operate.</p>
+
+    <div class="grid2" style="margin-bottom:18px">
+      <div class="card" style="border-left: 4px solid #d44;">
+        <div class="flex-row" style="margin-bottom:10px"><span class="badge badge-red">❌ ZooKeeper Problems</span></div>
+        <h3>ZooKeeper Pain Points</h3>
+        <p>Separate cluster to provision, monitor, and upgrade. Controller election could take 30–120 seconds on large clusters. ZK stored metadata in-memory — limited to ~200k partitions per cluster. Two systems to secure (ZK ACLs + Kafka ACLs). Split-brain risks across ZK and Kafka.</p>
+      </div>
+      <div class="card" style="border-left: 4px solid var(--kraft-teal)">
+        <div class="flex-row" style="margin-bottom:10px"><span class="badge badge-teal">✅ KRaft Wins</span></div>
+        <h3>KRaft Advantages</h3>
+        <p>Single system — brokers and controllers all speak Kafka protocols. Startup time drops from minutes to seconds. Supports millions of partitions per cluster. Sub-20ms leader elections. Simpler security: one ACL system. Deterministic metadata via the <strong>@metadata</strong> log.</p>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="hero-label">KRaft by the numbers</div>
+      <div class="grid4" style="margin-top:14px">
+        <div class="card-highlight">
+          <div style="font-size:clamp(1.6rem,3vw,2.2rem);font-weight:800;color:var(--kraft-teal)">0</div>
+          <div class="card-label" style="margin-top:4px">External dependencies</div>
+          <p style="font-size:var(--font-small)">No ZooKeeper, no external coordination needed</p>
+        </div>
+        <div class="card-highlight">
+          <div style="font-size:clamp(1.6rem,3vw,2.2rem);font-weight:800;color:var(--kraft-teal)">&lt;20ms</div>
+          <div class="card-label" style="margin-top:4px">Leader election</div>
+          <p style="font-size:var(--font-small)">vs 30–120 seconds with ZooKeeper on large clusters</p>
+        </div>
+        <div class="card-highlight">
+          <div style="font-size:clamp(1.6rem,3vw,2.2rem);font-weight:800;color:var(--kraft-teal)">10M+</div>
+          <div class="card-label" style="margin-top:4px">Partition support</div>
+          <p style="font-size:var(--font-small)">vs ~200k practical limit with ZK metadata in-memory</p>
+        </div>
+        <div class="card-highlight">
+          <div style="font-size:clamp(1.6rem,3vw,2.2rem);font-weight:800;color:var(--kraft-teal)">3.3+</div>
+          <div class="card-label" style="margin-top:4px">Production ready</div>
+          <p style="font-size:var(--font-small)">Mandatory from Kafka 4.0. ZK support fully removed.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-sm">
+      <div class="hero-label">New KRaft key concepts</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <span class="badge badge-teal">Quorum Controller</span>
+        <span class="badge badge-blue">@metadata log</span>
+        <span class="badge badge-green">Kraft mode brokers</span>
+        <span class="badge badge-orange">Combined mode (dev)</span>
+        <span class="badge badge-purple">Metadata snapshot</span>
+        <span class="badge badge-gray">process.roles</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLUSTER ARCHITECTURE -->
+  <div class="screen" id="screen-cluster">
+    <h3>KRaft Cluster Architecture</h3>
+    <p class="lead">In KRaft mode each node declares a <code>process.roles</code>. A node can be a <strong>broker</strong> (handles data), a <strong>controller</strong> (handles metadata via Raft), or <strong>both</strong> (combined mode, only for development). Production uses dedicated controllers.</p>
+
+    <div class="diagram-box">
+      <svg viewBox="0 0 720 420" role="img" aria-labelledby="kraft-cluster-title">
+        <title id="kraft-cluster-title">KRaft Kafka cluster architecture — producers, brokers, controller quorum, consumers</title>
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+
+        <!-- Producers -->
+        <text x="65" y="28" text-anchor="middle" font-size="13" fill="#55544f" font-weight="600">PRODUCERS</text>
+        <rect x="10" y="42" width="110" height="36" rx="8" fill="rgba(232,85,10,.08)" stroke="rgba(232,85,10,.35)" stroke-width="1"/>
+        <text x="65" y="65" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Producer A</text>
+        <rect x="10" y="90" width="110" height="36" rx="8" fill="rgba(232,85,10,.08)" stroke="rgba(232,85,10,.35)" stroke-width="1"/>
+        <text x="65" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Producer B</text>
+        <rect x="10" y="138" width="110" height="36" rx="8" fill="rgba(232,85,10,.08)" stroke="rgba(232,85,10,.35)" stroke-width="1"/>
+        <text x="65" y="161" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Producer C</text>
+
+        <!-- Arrows producers → brokers -->
+        <line x1="121" y1="60" x2="220" y2="88" stroke="#E8550A" stroke-width="1.3" stroke-opacity=".55" marker-end="url(#arr)"/>
+        <line x1="121" y1="108" x2="220" y2="128" stroke="#E8550A" stroke-width="1.3" stroke-opacity=".55" marker-end="url(#arr)"/>
+        <line x1="121" y1="156" x2="220" y2="168" stroke="#E8550A" stroke-width="1.3" stroke-opacity=".55" marker-end="url(#arr)"/>
+
+        <!-- Broker cluster box -->
+        <rect x="212" y="52" width="196" height="196" rx="14" fill="rgba(27,108,168,.04)" stroke="rgba(27,108,168,.3)" stroke-width="1" stroke-dasharray="5,4"/>
+        <text x="310" y="74" text-anchor="middle" font-size="12" fill="#55544f" font-weight="600" letter-spacing="0.05em">BROKER CLUSTER</text>
+
+        <rect x="226" y="84" width="168" height="46" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="310" y="101" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Broker 1</text>
+        <text x="310" y="118" text-anchor="middle" font-size="11" fill="#55544f">orders-P0 Leader · users-P1</text>
+
+        <rect x="226" y="142" width="168" height="46" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="310" y="159" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Broker 2</text>
+        <text x="310" y="176" text-anchor="middle" font-size="11" fill="#55544f">orders-P1 Leader · users-P0</text>
+
+        <rect x="226" y="200" width="168" height="46" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="310" y="217" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Broker 3</text>
+        <text x="310" y="234" text-anchor="middle" font-size="11" fill="#55544f">orders-P2 Leader · users-P2</text>
+
+        <!-- Fetch metadata arrows brokers → controller quorum -->
+        <line x1="408" y1="107" x2="460" y2="120" stroke="rgba(14,140,114,.6)" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+        <line x1="408" y1="165" x2="460" y2="178" stroke="rgba(14,140,114,.6)" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+        <line x1="408" y1="223" x2="460" y2="236" stroke="rgba(14,140,114,.6)" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+
+        <!-- Controller Quorum box -->
+        <rect x="456" y="52" width="196" height="196" rx="14" fill="rgba(14,140,114,.05)" stroke="rgba(14,140,114,.4)" stroke-width="1.5" stroke-dasharray="6,4"/>
+        <text x="554" y="74" text-anchor="middle" font-size="12" fill="#085a49" font-weight="700" letter-spacing="0.05em">CONTROLLER QUORUM</text>
+
+        <!-- Active Controller -->
+        <rect x="470" y="84" width="168" height="50" rx="8" fill="rgba(14,140,114,.12)" stroke="rgba(14,140,114,.55)" stroke-width="1.5"/>
+        <text x="554" y="102" text-anchor="middle" font-size="13" font-weight="700" fill="#085a49">Controller 1 ★</text>
+        <text x="554" y="119" text-anchor="middle" font-size="11" fill="#085a49">Active Leader · Epoch 7</text>
+        <text x="554" y="132" text-anchor="middle" font-size="10" fill="#085a49">@metadata log writer</text>
+
+        <!-- Standby Controllers -->
+        <rect x="470" y="146" width="168" height="44" rx="8" fill="rgba(14,140,114,.05)" stroke="rgba(14,140,114,.25)" stroke-width="1"/>
+        <text x="554" y="165" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Controller 2</text>
+        <text x="554" y="181" text-anchor="middle" font-size="11" fill="#55544f">Follower · synced</text>
+
+        <rect x="470" y="202" width="168" height="44" rx="8" fill="rgba(14,140,114,.05)" stroke="rgba(14,140,114,.25)" stroke-width="1"/>
+        <text x="554" y="221" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Controller 3</text>
+        <text x="554" y="237" text-anchor="middle" font-size="11" fill="#55544f">Follower · synced</text>
+
+        <!-- Raft log label -->
+        <text x="554" y="264" text-anchor="middle" font-size="11" fill="#085a49" font-style="italic">Raft consensus: quorum = ⌊3/2⌋+1 = 2</text>
+
+        <!-- Consumers -->
+        <text x="660" y="28" text-anchor="middle" font-size="13" fill="#55544f" font-weight="600">CONSUMERS</text>
+        <rect x="600" y="42" width="110" height="36" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="655" y="65" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Consumer 1</text>
+        <rect x="600" y="90" width="110" height="36" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="655" y="113" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Consumer 2</text>
+        <rect x="600" y="138" width="110" height="36" rx="8" fill="rgba(27,108,168,.08)" stroke="rgba(27,108,168,.35)" stroke-width="1"/>
+        <text x="655" y="161" text-anchor="middle" font-size="13" font-weight="600" fill="#1a1a18">Consumer 3</text>
+
+        <!-- Broker → consumer arrows -->
+        <line x1="394" y1="107" x2="598" y2="60" stroke="#1B6CA8" stroke-width="1.3" stroke-opacity=".5" marker-end="url(#arr)"/>
+        <line x1="394" y1="165" x2="598" y2="108" stroke="#1B6CA8" stroke-width="1.3" stroke-opacity=".5" marker-end="url(#arr)"/>
+        <line x1="394" y1="223" x2="598" y2="156" stroke="#1B6CA8" stroke-width="1.3" stroke-opacity=".5" marker-end="url(#arr)"/>
+
+        <!-- @metadata internal topic note -->
+        <rect x="212" y="286" width="440" height="36" rx="8" fill="rgba(14,140,114,.07)" stroke="rgba(14,140,114,.3)" stroke-width="1"/>
+        <text x="432" y="300" text-anchor="middle" font-size="12" font-weight="700" fill="#085a49">@metadata internal topic</text>
+        <text x="432" y="316" text-anchor="middle" font-size="11" fill="#55544f">All cluster state (partition assignments, ISR, configs, ACLs) replicated as Raft log entries</text>
+
+        <!-- Labels -->
+        <text x="310" y="346" text-anchor="middle" font-size="11" fill="#888" font-style="italic">process.roles=broker</text>
+        <text x="554" y="346" text-anchor="middle" font-size="11" fill="#085a49" font-style="italic">process.roles=controller</text>
+      </svg>
+    </div>
+
+    <div class="grid2">
+      <div class="card-sm">
+        <div class="card-label">process.roles options</div>
+        <p><code>broker</code> — handles producer/consumer data plane<br><code>controller</code> — participates in Raft quorum, manages metadata<br><code>broker,controller</code> — combined (dev only, never in prod)</p>
+      </div>
+      <div class="card-sm">
+        <div class="card-label">Controller quorum sizing</div>
+        <p>Always an odd number: 3 for most clusters (tolerates 1 failure), 5 for large multi-AZ setups (tolerates 2 failures). A majority <strong>⌊n/2⌋+1</strong> must be alive to elect a leader.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- RAFT CONSENSUS -->
+  <div class="screen" id="screen-raft">
+    <h3>Raft Consensus — How KRaft Elects a Leader</h3>
+    <p class="lead">KRaft embeds the <strong>Raft</strong> consensus algorithm inside Kafka itself. Controller nodes vote to elect a leader, then the active controller writes metadata to the <code>@metadata</code> log which followers replicate.</p>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="hero-label">Raft state machine — every controller node</div>
+      <div class="raft-states" style="margin-top:16px;margin-bottom:16px">
+        <div class="raft-state follower">
+          <div class="raft-state-name">Follower</div>
+          <div class="raft-state-sub">Default state<br>Replicates log</div>
+        </div>
+        <div class="raft-arrow">→ timeout →</div>
+        <div class="raft-state candidate">
+          <div class="raft-state-name">Candidate</div>
+          <div class="raft-state-sub">Requests votes<br>from peers</div>
+        </div>
+        <div class="raft-arrow">→ wins majority →</div>
+        <div class="raft-state leader">
+          <div class="raft-state-name">★ Leader</div>
+          <div class="raft-state-sub">Active Controller<br>Writes @metadata</div>
+        </div>
+        <div class="raft-arrow" style="transform:rotate(0deg)">→ loses heartbeat →</div>
+        <div class="raft-state follower">
+          <div class="raft-state-name">Follower</div>
+          <div class="raft-state-sub">New term begins</div>
+        </div>
+      </div>
+      <p>Each election is identified by a monotonically increasing <span class="raft-term">epoch</span> number (equivalent to Raft's "term"). A vote from Controller 1 for epoch 8 will be rejected if any controller has already seen epoch 9. This prevents split-brain.</p>
+    </div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="hero-label">Active Controller fails → KRaft re-election (step by step)</div>
+      <div class="timeline-step" style="margin-top:14px">
+        <div class="step-num">1</div>
+        <div>
+          <div class="step-title">Heartbeat timeout detected</div>
+          <p>Follower controllers stop receiving heartbeats from the active controller (default: <code>controller.quorum.election.timeout.ms=1000</code>). They begin an election after a randomized backoff.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">2</div>
+        <div>
+          <div class="step-title">Candidate increments epoch, requests votes</div>
+          <p>Controller 2 increments epoch to 8 and sends <code>VoteRequest(epoch=8, lastLogOffset=…)</code> to all peers. A controller only votes for a candidate whose log is at least as up-to-date as its own.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">3</div>
+        <div>
+          <div class="step-title">Majority grants vote → new active controller</div>
+          <p>Controller 2 receives votes from Controller 3 (2 of 3 = quorum). It becomes the active controller for epoch 8, begins sending heartbeats, and resumes writing to the <code>@metadata</code> log.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step" style="margin-bottom:0">
+        <div class="step-num">4</div>
+        <div>
+          <div class="step-title">Brokers discover new controller via MetadataRequest</div>
+          <p>Brokers periodically send <code>MetadataRequest</code>. The response now contains <code>activeControllerId=2</code>. Brokers redirect accordingly — total failover typically under 20ms.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card-sm">
+        <div class="card-label">@metadata log</div>
+        <p>A special internal Kafka topic with partition 0 on the controller quorum. Stores: topic/partition creates, leader changes, ISR updates, config changes, ACLs. Compacted via <strong>metadata snapshots</strong> to keep startup fast.</p>
+      </div>
+      <div class="card-sm">
+        <div class="card-label">Key KRaft config knobs</div>
+        <p>
+          <code>controller.quorum.voters</code> — comma-separated list of all controller IDs and endpoints<br>
+          <code>controller.quorum.election.timeout.ms</code> — default 1000ms<br>
+          <code>metadata.log.segment.bytes</code> — snapshot interval
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- REPLICATION -->
+  <div class="screen" id="screen-replication">
+    <h3>Replication & Fault Tolerance in KRaft Mode</h3>
+    <p class="lead">Data replication between brokers works identically to the ZooKeeper mode — leader/follower ISR model — but <strong>partition leader election is now driven by the KRaft active controller</strong> instead of ZooKeeper watches. Elections are dramatically faster.</p>
+
+    <div class="grid3" style="margin-bottom:18px">
+      <div class="broker-box">
+        <div class="broker-title">Broker 1<span class="leader-badge">Leader P0</span></div>
+        <div class="broker-topic">orders · Partition 0</div>
+        <div class="animated-flow">
+          <div class="pulse-dot" style="background:#E8550A"></div>
+          <span class="status-text" style="color:#C84A05">Writing</span>
+        </div>
+        <div class="broker-desc">Handles all reads &amp; writes for P0</div>
+      </div>
+      <div class="broker-box">
+        <div class="broker-title">Broker 2<span class="follower-badge">Follower P0</span></div>
+        <div class="broker-topic">orders · Partition 0 replica</div>
+        <div class="animated-flow">
+          <div class="pulse-dot" style="background:#1B6CA8;animation-delay:.4s"></div>
+          <span class="status-text" style="color:#155a8a">Replicating</span>
+        </div>
+        <div class="broker-desc">In-Sync Replica (ISR)</div>
+      </div>
+      <div class="broker-box">
+        <div class="broker-title">Broker 3<span class="follower-badge">Follower P0</span></div>
+        <div class="broker-topic">orders · Partition 0 replica</div>
+        <div class="animated-flow">
+          <div class="pulse-dot" style="background:#1B6CA8;animation-delay:.8s"></div>
+          <span class="status-text" style="color:#155a8a">Replicating</span>
+        </div>
+        <div class="broker-desc">In-Sync Replica (ISR)</div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="hero-label">Broker 1 fails → KRaft-driven leader election</div>
+      <div class="timeline-step" style="margin-top:14px">
+        <div class="step-num">1</div>
+        <div>
+          <div class="step-title">Active Controller detects broker failure via heartbeat</div>
+          <p>Brokers send periodic <code>BrokerRegistration</code> heartbeats to the active controller. On timeout, the controller marks the broker as fenced (evicted from ISR).</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">2</div>
+        <div>
+          <div class="step-title">Controller writes new leader to @metadata log</div>
+          <p>The active controller picks Broker 2 from the ISR and writes a <code>PartitionChangeRecord(newLeader=2)</code> to the <code>@metadata</code> log. All follower controllers replicate this immediately.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step" style="margin-bottom:0">
+        <div class="step-num">3</div>
+        <div>
+          <div class="step-title">Clients redirect — typically under 500ms end-to-end</div>
+          <p>Brokers cache the <code>@metadata</code> log. On the next <code>MetadataRequest</code>, clients learn that Broker 2 is the new P0 leader and reconnect without any ZooKeeper watch latency.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid2">
+      <div class="card-sm">
+        <div class="card-label">acks=all still applies</div>
+        <p>Producer durability settings are unchanged. <code>acks=all</code> + <code>min.insync.replicas=2</code> is still the production recommendation with RF=3.</p>
+      </div>
+      <div class="card-sm">
+        <div class="card-label">KRaft vs ZK election speed</div>
+        <p>ZooKeeper mode: controller detects broker loss via ZK session timeout (default 6s), then propagates over ZK watches. KRaft mode: heartbeat timeout + direct @metadata write — 10–20× faster.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- CONSUMER GROUPS -->
+  <div class="screen" id="screen-consumers">
+    <h3>Consumer Groups in KRaft Mode</h3>
+    <p class="lead">Consumer group coordination is unchanged from the user-facing API perspective — consumers still use <code>group.id</code> and partition assignment is handled by the <strong>Group Coordinator</strong> broker. KRaft indirectly speeds up rebalances by faster broker failure detection.</p>
+
+    <div class="grid2" style="margin-bottom:18px">
+      <div>
+        <div class="hero-label" style="margin-bottom:10px">Group: <span style="color:var(--kraft-teal)">payments-service</span></div>
+        <div class="assign-panel">
+          <div class="assign-grid">
+            <div class="assign-cell" style="background:rgba(14,140,114,.08);border:1px solid rgba(14,140,114,.3)">
+              <div class="assign-part">P0</div>
+              <div class="assign-consumer" style="color:var(--kraft-teal)">C-1</div>
+            </div>
+            <div class="assign-cell" style="background:rgba(27,108,168,.06);border:1px solid rgba(27,108,168,.25)">
+              <div class="assign-part">P1</div>
+              <div class="assign-consumer" style="color:#155a8a">C-2</div>
+            </div>
+            <div class="assign-cell" style="background:rgba(110,86,207,.06);border:1px solid rgba(110,86,207,.25)">
+              <div class="assign-part">P2</div>
+              <div class="assign-consumer" style="color:#5040a0">C-3</div>
+            </div>
+          </div>
+          <div class="assign-note">3 partitions, 3 consumers → 1:1 (ideal)</div>
+        </div>
+      </div>
+      <div>
+        <div class="hero-label" style="margin-bottom:10px">KRaft benefit: faster rebalance after broker death</div>
+        <div class="assign-panel">
+          <div class="assign-grid">
+            <div class="assign-cell" style="background:rgba(14,140,114,.08);border:1px solid rgba(14,140,114,.3)">
+              <div class="assign-part">P0</div>
+              <div class="assign-consumer" style="color:var(--kraft-teal)">C-1</div>
+            </div>
+            <div class="assign-cell" style="background:rgba(14,140,114,.08);border:1px solid rgba(14,140,114,.3)">
+              <div class="assign-part">P1</div>
+              <div class="assign-consumer" style="color:var(--kraft-teal)">C-1</div>
+            </div>
+            <div class="assign-cell" style="background:rgba(230,70,70,.06);border:1px dashed rgba(230,70,70,.4);opacity:.55">
+              <div class="assign-part">P2</div>
+              <div class="assign-consumer" style="color:#a03030">dead</div>
+            </div>
+          </div>
+          <div class="assign-note">Rebalance triggered within ~500ms (vs 6s+ with ZK)</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-sm" style="margin-bottom:16px">
+      <div class="card-label">New in Kafka 3.x: Consumer Group Protocol v2 (also enabled with KRaft)</div>
+      <p>The new <strong>server-side rebalance</strong> protocol (KIP-848) moves group coordination state into the broker, eliminating the "stop the world" rebalance round-trips. Incremental rebalancing means individual partitions are moved without pausing the whole group.</p>
+    </div>
+
+    <div class="code">consumer = KafkaConsumer(
+  'orders',
+  bootstrap_servers=['broker1:9092'],   <span class="comment"># same API — no ZK address needed</span>
+  group_id='payments-service',
+  auto_offset_reset='earliest'
+)
+<span class="comment"># No change in consumer code for KRaft migration</span></div>
+  </div>
+
+  <!-- INSTALL & CONFIG -->
+  <div class="screen" id="screen-install">
+    <h3>Install Kafka in KRaft Mode</h3>
+
+    <div class="timeline-step">
+      <div class="step-num">1</div>
+      <div style="flex:1">
+        <div class="step-title" style="margin-bottom:8px">Start Kafka KRaft with Docker Compose (no ZooKeeper service)</div>
+        <div class="code code-scroll">version: '3.8'
+services:
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0         <span class="comment"># KRaft is default in 7.6+</span>
+    hostname: kafka
+    container_name: kafka
+    ports:
+      - "9092:9092"
+      - "9093:9093"                              <span class="comment"># Controller listener port</span>
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: "broker,controller"  <span class="comment"># combined mode (dev only)</span>
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"
+      KAFKA_LISTENERS: >-
+        PLAINTEXT://0.0.0.0:9092,
+        CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://localhost:9092"
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: >-
+        PLAINTEXT:PLAINTEXT,
+        CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"     <span class="comment"># uuidgen base64 — one-time set</span>
+  <span class="comment"># ↑ Notice: no zookeeper service at all!</span></div>
+      </div>
+    </div>
+
+    <div class="tl-line"></div>
+    <div class="timeline-step">
+      <div class="step-num">2</div>
+      <div style="flex:1">
+        <div class="step-title" style="margin-bottom:8px">Production: dedicated controller nodes (server.properties)</div>
+        <div class="code code-scroll"><span class="comment"># controller-1/server.properties</span>
+node.id=1
+process.roles=controller                    <span class="comment"># controller only</span>
+controller.quorum.voters=1@ctrl1:9093,2@ctrl2:9093,3@ctrl3:9093
+listeners=CONTROLLER://:9093
+controller.listener.names=CONTROLLER
+log.dirs=/var/kafka/metadata
+
+<span class="comment"># broker-1/server.properties</span>
+node.id=4
+process.roles=broker                        <span class="comment"># broker only</span>
+controller.quorum.voters=1@ctrl1:9093,2@ctrl2:9093,3@ctrl3:9093
+listeners=PLAINTEXT://:9092
+inter.broker.listener.name=PLAINTEXT
+controller.listener.names=CONTROLLER
+log.dirs=/var/kafka/data</div>
+      </div>
+    </div>
+
+    <div class="tl-line"></div>
+    <div class="timeline-step">
+      <div class="step-num">3</div>
+      <div style="flex:1">
+        <div class="step-title" style="margin-bottom:8px">Format storage (one-time, per node)</div>
+        <div class="code"><span class="comment"># Generate a new cluster UUID (do this once, share across all nodes)</span>
+CLUSTER_ID=$(kafka-storage.sh random-uuid)
+echo $CLUSTER_ID
+
+<span class="comment"># Format each broker's and controller's log dir</span>
+kafka-storage.sh format \
+  --config /etc/kafka/server.properties \
+  --cluster-id $CLUSTER_ID</div>
+      </div>
+    </div>
+
+    <div class="tl-line"></div>
+    <div class="timeline-step" style="margin-bottom:0">
+      <div class="step-num">4</div>
+      <div style="flex:1">
+        <div class="step-title" style="margin-bottom:8px">Create a topic &amp; verify metadata log</div>
+        <div class="code code-scroll"><span class="comment"># Topics &amp; cluster-level commands are identical to ZK mode</span>
+kafka-topics.sh --create \
+  --topic orders \
+  --partitions 3 \
+  --replication-factor 3 \
+  --bootstrap-server localhost:9092
+
+<span class="comment"># Inspect the @metadata log (KRaft-specific)</span>
+kafka-metadata-quorum.sh \
+  --bootstrap-server localhost:9092 \
+  describe --status
+
+<span class="comment"># Output shows: LeaderId, LeaderEpoch, HighWatermark, Voters</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MIGRATION -->
+  <div class="screen" id="screen-migration">
+    <h3>Migrating from ZooKeeper to KRaft</h3>
+    <p class="lead">Kafka 3.5+ supports a <strong>rolling migration</strong> path that lets you move a live ZooKeeper cluster to KRaft without downtime. The process uses a KRaft controller quorum in <em>migration mode</em> alongside the existing ZK cluster, then gradually transitions brokers.</p>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="hero-label">Migration phases (Kafka 3.5–3.x)</div>
+      <div class="timeline-step" style="margin-top:14px">
+        <div class="step-num">1</div>
+        <div>
+          <div class="step-title">Pre-check: Kafka 3.5+ and ZK 3.5.x+</div>
+          <p>Upgrade all brokers to Kafka 3.5+ while still in ZK mode. Run <code>kafka-features.sh</code> to confirm <code>metadata.version</code> is at the required minimum.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">2</div>
+        <div>
+          <div class="step-title">Deploy KRaft controller quorum in migration mode</div>
+          <p>Add 3 new controller nodes with <code>zookeeper.metadata.migration.enable=true</code> pointing at the existing ZK cluster. Controllers bootstrap by reading all ZK metadata into the <code>@metadata</code> log.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">3</div>
+        <div>
+          <div class="step-title">Migrate brokers one-by-one (rolling restart)</div>
+          <p>Update each broker's config to add <code>process.roles=broker</code> and <code>controller.quorum.voters</code>. Restart brokers one at a time. ZK is still present but controllers are now primary.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step">
+        <div class="step-num">4</div>
+        <div>
+          <div class="step-title">Disable ZooKeeper migration mode</div>
+          <p>Once all brokers are KRaft-registered, set <code>zookeeper.metadata.migration.enable=false</code> on the controllers. Brokers stop writing to ZK entirely.</p>
+        </div>
+      </div>
+      <div class="tl-line"></div>
+      <div class="timeline-step" style="margin-bottom:0">
+        <div class="step-num">5</div>
+        <div>
+          <div class="step-title">Decommission ZooKeeper</div>
+          <p>Verify with <code>kafka-metadata-quorum.sh describe --status</code> that all nodes are KRaft-native. Shut down and remove the ZooKeeper cluster. 🎉</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card-sm" style="margin-bottom:16px">
+      <div class="card-label">ZooKeeper vs KRaft — side-by-side</div>
+      <table class="compare-table">
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th class="old-col">ZooKeeper Mode</th>
+            <th class="new-col">KRaft Mode</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>External dependency</td>
+            <td class="old-col">Yes — separate ZK cluster (2181)</td>
+            <td class="new-col">None</td>
+          </tr>
+          <tr>
+            <td>Leader election time</td>
+            <td class="old-col">30–120 seconds on large clusters</td>
+            <td class="new-col">&lt;20ms</td>
+          </tr>
+          <tr>
+            <td>Max practical partitions</td>
+            <td class="old-col">~200,000</td>
+            <td class="new-col">10,000,000+</td>
+          </tr>
+          <tr>
+            <td>Metadata storage</td>
+            <td class="old-col">ZK in-memory tree (znodes)</td>
+            <td class="new-col">@metadata replicated log</td>
+          </tr>
+          <tr>
+            <td>Security surface</td>
+            <td class="old-col">ZK ACLs + Kafka ACLs (two systems)</td>
+            <td class="new-col">Kafka ACLs only</td>
+          </tr>
+          <tr>
+            <td>Kafka 4.0</td>
+            <td class="old-col">❌ Removed entirely</td>
+            <td class="new-col">✅ Only option</td>
+          </tr>
+          <tr>
+            <td>Startup time</td>
+            <td class="old-col">Minutes (ZK session + watcher setup)</td>
+            <td class="new-col">Seconds</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card-sm">
+      <div class="hero-label">Should you migrate now?</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+        <span class="badge badge-teal">✅ Kafka 3.5+ — migrate with rolling process</span>
+        <span class="badge badge-teal">✅ Kafka 4.0+ — KRaft is the only option</span>
+        <span class="badge badge-orange">⚠️ Kafka 3.3/3.4 — KRaft prod-ready but no ZK migration tool yet</span>
+        <span class="badge badge-red">❌ Kafka &lt;3.3 — upgrade first</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function switchTab(id){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  const tabs=['why','cluster','raft','replication','consumers','install','migration'];
+  const idx=tabs.indexOf(id);
+  document.querySelectorAll('.tab')[idx].classList.add('active');
+  document.getElementById('screen-'+id).classList.add('active');
+}
+</script>
+</body>
+</html>
